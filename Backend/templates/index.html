@@ -1,0 +1,386 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>CampusCare - Maintenance Tracker</title>
+
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+          rel="stylesheet">
+
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css"
+          rel="stylesheet">
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body>
+
+<div class="dashboard">
+
+    <!-- Mobile Sidebar Backdrop -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <!-- Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Primary navigation">
+
+        <div class="sidebar-header">
+            <div class="brand">
+                <span class="brand-icon">
+                    <i class="bi bi-buildings"></i>
+                </span>
+                <div>
+                    <span class="brand-name">CampusCare</span>
+                    <span class="brand-tag">Maintenance Portal</span>
+                </div>
+            </div>
+
+            <button
+                type="button"
+                id="sidebarClose"
+                class="btn-close btn-close-white d-lg-none"
+                aria-label="Close navigation menu">
+            </button>
+        </div>
+
+        <p class="menu-heading">MAIN MENU</p>
+
+        <nav class="sidebar-nav">
+            <a href="#dashboard" class="nav-link active" data-section="dashboard">
+                <i class="bi bi-grid-1x2"></i>
+                <span>Dashboard</span>
+            </a>
+
+            <a href="#new-request" class="nav-link" data-section="new-request">
+                <i class="bi bi-plus-circle"></i>
+                <span>New Request</span>
+            </a>
+
+            <a href="#requests" class="nav-link" data-section="requests">
+                <i class="bi bi-clipboard-check"></i>
+                <span>All Requests</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <i class="bi bi-shield-check"></i>
+            <span>Campus Maintenance System</span>
+        </div>
+
+    </aside>
+
+
+    <!-- Main Content -->
+    <main class="main-content">
+
+        <!-- Header -->
+        <header class="topbar">
+
+            <div class="topbar-title-group">
+                <button
+                    type="button"
+                    id="sidebarToggle"
+                    class="btn btn-outline-secondary d-lg-none sidebar-toggle-btn"
+                    aria-label="Open navigation menu"
+                    aria-controls="sidebar"
+                    aria-expanded="false">
+                    <i class="bi bi-list"></i>
+                </button>
+
+                <div>
+                    <h4>Maintenance Dashboard</h4>
+                    <p>Manage campus maintenance requests efficiently.</p>
+                </div>
+            </div>
+
+            <div class="admin-profile">
+                <i class="bi bi-person-circle"></i>
+                <span>Administrator</span>
+            </div>
+
+        </header>
+
+
+        <!-- Dashboard Section -->
+        <section id="dashboard">
+
+            <div class="welcome-section">
+
+                <div>
+                    <h2>Welcome Back!</h2>
+                    <p>Here's a live overview of campus maintenance activities.</p>
+                </div>
+
+                <a href="#new-request" class="btn btn-primary create-cta-btn">
+                    <i class="bi bi-plus-lg"></i>
+                    <span>Create Request</span>
+                </a>
+
+            </div>
+
+
+            <!-- Statistics Cards -->
+            <div class="row g-4 stats-row">
+
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="stat-card stat-card-total">
+                        <div class="stat-card-header">
+                            <p>Total Requests</p>
+                            <div class="stat-icon blue">
+                                <i class="bi bi-clipboard-data"></i>
+                            </div>
+                        </div>
+                        <h3 id="totalCount">0</h3>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="stat-card stat-card-open">
+                        <div class="stat-card-header">
+                            <p>Open Requests</p>
+                            <div class="stat-icon amber">
+                                <i class="bi bi-exclamation-circle"></i>
+                            </div>
+                        </div>
+                        <h3 id="openCount">0</h3>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="stat-card stat-card-progress">
+                        <div class="stat-card-header">
+                            <p>In Progress</p>
+                            <div class="stat-icon indigo">
+                                <i class="bi bi-clock-history"></i>
+                            </div>
+                        </div>
+                        <h3 id="progressCount">0</h3>
+                    </div>
+                </div>
+
+                <div class="col-12 col-sm-6 col-xl-3">
+                    <div class="stat-card stat-card-resolved">
+                        <div class="stat-card-header">
+                            <p>Resolved Requests</p>
+                            <div class="stat-icon green">
+                                <i class="bi bi-check-circle"></i>
+                            </div>
+                        </div>
+                        <h3 id="resolvedCount">0</h3>
+                    </div>
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- Create Maintenance Request -->
+        <section id="new-request" class="content-card">
+
+            <div class="section-title">
+
+                <div>
+                    <h4>Create Maintenance Request</h4>
+                    <p>Submit a new campus maintenance issue.</p>
+                </div>
+
+                <span class="section-badge-icon">
+                    <i class="bi bi-file-earmark-plus"></i>
+                </span>
+
+            </div>
+
+
+            <form id="requestForm" novalidate>
+
+                <div class="row g-3">
+
+                    <div class="col-md-5">
+
+                        <label for="location" class="form-label">
+                            Location
+                        </label>
+
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="location"
+                            name="location"
+                            maxlength="100"
+                            placeholder="Example: Computer Lab 204"
+                            required
+                        >
+
+                    </div>
+
+
+                    <div class="col-md-7">
+
+                        <label for="description" class="form-label">
+                            Issue Description
+                        </label>
+
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="description"
+                            name="description"
+                            maxlength="255"
+                            placeholder="Describe the maintenance issue (max 255 characters)"
+                            required
+                        >
+
+                    </div>
+
+                </div>
+
+
+                <div class="form-actions mt-4">
+
+                    <button type="submit" id="submitBtn" class="btn btn-primary">
+                        <i class="bi bi-send"></i>
+                        <span>Submit Request</span>
+                    </button>
+
+                    <button type="reset" id="clearBtn" class="btn btn-outline-secondary">
+                        <i class="bi bi-eraser"></i>
+                        <span>Clear</span>
+                    </button>
+
+                </div>
+
+                <div id="formMessage"
+                     class="mt-3 d-none"
+                     role="status"
+                     aria-live="polite">
+                </div>
+
+            </form>
+
+        </section>
+
+
+        <!-- All Maintenance Requests -->
+        <section id="requests" class="content-card">
+
+            <div class="section-title">
+
+                <div>
+                    <h4>Maintenance Requests</h4>
+                    <p>View, search, filter, and update submitted requests.</p>
+                </div>
+
+                <button
+                    type="button"
+                    id="refreshBtn"
+                    class="btn btn-outline-primary refresh-btn">
+                    <i class="bi bi-arrow-clockwise"></i>
+                    <span>Refresh</span>
+                </button>
+
+            </div>
+
+
+            <!-- Search and Status Filter -->
+            <div class="row g-3 mb-4 align-items-center">
+
+                <div class="col-md-7 col-lg-8">
+
+                    <div class="input-group">
+
+                        <span class="input-group-text">
+                            <i class="bi bi-search"></i>
+                        </span>
+
+                        <input
+                            type="text"
+                            id="searchInput"
+                            class="form-control"
+                            placeholder="Search by location or description..."
+                            aria-label="Search maintenance requests by location or description"
+                        >
+
+                    </div>
+
+                </div>
+
+
+                <div class="col-md-5 col-lg-4">
+
+                    <select id="statusFilter" class="form-select" aria-label="Filter requests by status">
+                        <option value="">All Statuses</option>
+                        <option value="open">Open</option>
+                        <option value="in_progress">In Progress</option>
+                        <option value="resolved">Resolved</option>
+                    </select>
+
+                </div>
+
+            </div>
+
+            <div id="statusFeedback"
+                 class="mb-3 d-none"
+                 role="status"
+                 aria-live="polite">
+            </div>
+
+
+            <!-- Requests Table -->
+            <div class="table-responsive">
+
+                <table class="table table-hover align-middle requests-table">
+
+                    <thead>
+                        <tr>
+                            <th scope="col" class="col-id">Request ID</th>
+                            <th scope="col" class="col-location">Location</th>
+                            <th scope="col" class="col-description">Description</th>
+                            <th scope="col" class="col-status">Current Status</th>
+                            <th scope="col" class="col-action">Update Status</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="requestTableBody">
+
+                        <tr>
+                            <td colspan="5" class="text-center py-4 text-muted">
+                                Loading requests...
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <div id="tableMessage" class="table-summary text-muted mt-3"></div>
+
+        </section>
+
+
+        <!-- Footer -->
+        <footer class="footer">
+            <p class="mb-0">&copy; 2026 CampusCare | Campus Maintenance Tracker</p>
+        </footer>
+
+    </main>
+
+</div>
+
+
+<!-- Bootstrap JavaScript -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+<!-- Custom JavaScript -->
+<script src="{{ url_for('static', filename='js/script.js') }}"></script>
+
+</body>
+</html>
