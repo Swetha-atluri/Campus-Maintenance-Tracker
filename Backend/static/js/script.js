@@ -1,21 +1,38 @@
 const API_URL = "/api/requests";
 
-const STATUS_LABELS = {
-    open: "Open",
-    in_progress: "In Progress",
-    resolved: "Resolved",
+const STATUS_CONFIG = {
+    open: {
+        label: "Open",
+        icon: "bi-exclamation-circle-fill",
+        color: "#f59e0b",
+    },
+    in_progress: {
+        label: "In Progress",
+        icon: "bi-arrow-repeat",
+        color: "#4f46e5",
+    },
+    resolved: {
+        label: "Resolved",
+        icon: "bi-check-circle-fill",
+        color: "#16a34a",
+    },
 };
 
 let allRequests = [];
 let isSubmitting = false;
+let statusChartInstance = null;
+let locationChartInstance = null;
 
 // Initialize frontend after HTML loads
 document.addEventListener("DOMContentLoaded", () => {
     const requestForm = document.getElementById("requestForm");
     const searchInput = document.getElementById("searchInput");
+    const clearSearchBtn = document.getElementById("clearSearchBtn");
     const statusFilter = document.getElementById("statusFilter");
     const refreshBtn = document.getElementById("refreshBtn");
     const tableBody = document.getElementById("requestTableBody");
+    const locationInput = document.getElementById("location");
+    const descriptionInput = document.getElementById("description");
 
     if (!tableBody) {
         console.error("Request table body not found.");
@@ -23,29 +40,53 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     initSidebarNavigation();
+    initCharCounters();
 
     // Load requests when dashboard opens
     loadRequests();
 
-    // Submit new request without refreshing page
+    // Submit and clear request form
     if (requestForm) {
         requestForm.addEventListener("submit", submitRequest);
         requestForm.addEventListener("reset", () => {
+            const hadInput =
+                Boolean(locationInput?.value.trim()) ||
+                Boolean(descriptionInput?.value.trim());
+
             clearAlertMessage("formMessage");
+            requestAnimationFrame(updateAllCharCounters);
+
+            if (hadInput) {
+                showToast("Form Cleared", "Input fields have been reset.", "info");
+            }
         });
     }
 
-    // Search and filter requests
+    // Search requests + clear search button
     if (searchInput) {
-        searchInput.addEventListener("input", filterRequests);
+        searchInput.addEventListener("input", () => {
+            toggleClearSearchButton();
+            filterRequests();
+        });
     }
 
+    if (clearSearchBtn && searchInput) {
+        clearSearchBtn.addEventListener("click", () => {
+            searchInput.value = "";
+            toggleClearSearchButton();
+            filterRequests();
+            searchInput.focus();
+        });
+    }
+
+    // Filter requests by status
     if (statusFilter) {
         statusFilter.addEventListener("change", filterRequests);
     }
 
+    // Refresh table and analytics
     if (refreshBtn) {
-        refreshBtn.addEventListener("click", () => loadRequests());
+        refreshBtn.addEventListener("click", () => loadRequests(true));
     }
 
     // Update status using event delegation
@@ -58,7 +99,7 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 
-// Initialize desktop active link highlight and mobile sidebar drawer
+// Initialize sidebar navigation, scroll-spy, and mobile drawer
 function initSidebarNavigation() {
     const sidebar = document.getElementById("sidebar");
     const toggleBtn = document.getElementById("sidebarToggle");
@@ -90,6 +131,12 @@ function initSidebarNavigation() {
         }
     }
 
+    function setActiveNav(sectionId) {
+        navLinks.forEach((link) => {
+            link.classList.toggle("active", link.dataset.section === sectionId);
+        });
+    }
+
     if (toggleBtn) {
         toggleBtn.addEventListener("click", () => {
             if (sidebar && sidebar.classList.contains("open")) {
@@ -108,13 +155,84 @@ function initSidebarNavigation() {
         backdrop.addEventListener("click", closeSidebar);
     }
 
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+            closeSidebar();
+        }
+    });
+
     navLinks.forEach((link) => {
         link.addEventListener("click", () => {
-            navLinks.forEach((item) => item.classList.remove("active"));
-            link.classList.add("active");
+            if (link.dataset.section) {
+                setActiveNav(link.dataset.section);
+            }
             closeSidebar();
         });
     });
+
+    if ("IntersectionObserver" in window) {
+        const sections = ["dashboard", "new-request", "requests"]
+            .map((id) => document.getElementById(id))
+            .filter(Boolean);
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                const visible = entries.find((entry) => entry.isIntersecting);
+                if (visible) {
+                    setActiveNav(visible.target.id);
+                }
+            },
+            { rootMargin: "-25% 0px -60% 0px", threshold: 0.05 }
+        );
+
+        sections.forEach((section) => observer.observe(section));
+    }
+}
+
+
+// Initialize form character counters
+function initCharCounters() {
+    const locationInput = document.getElementById("location");
+    const descriptionInput = document.getElementById("description");
+
+    if (locationInput) {
+        locationInput.addEventListener("input", updateAllCharCounters);
+    }
+    if (descriptionInput) {
+        descriptionInput.addEventListener("input", updateAllCharCounters);
+    }
+
+    updateAllCharCounters();
+}
+
+
+function updateAllCharCounters() {
+    updateSingleCounter("location", "locationCharCount", 100);
+    updateSingleCounter("description", "descriptionCharCount", 255);
+}
+
+
+function updateSingleCounter(inputId, counterId, maxLen) {
+    const input = document.getElementById(inputId);
+    const counter = document.getElementById(counterId);
+    if (!input || !counter) {
+        return;
+    }
+
+    const len = input.value.length;
+    counter.textContent = `${len} / ${maxLen}`;
+    counter.classList.toggle("near-limit", len >= Math.floor(maxLen * 0.85));
+}
+
+
+function toggleClearSearchButton() {
+    const searchInput = document.getElementById("searchInput");
+    const clearSearchBtn = document.getElementById("clearSearchBtn");
+    if (!searchInput || !clearSearchBtn) {
+        return;
+    }
+
+    clearSearchBtn.classList.toggle("d-none", searchInput.value.length === 0);
 }
 
 
@@ -148,14 +266,14 @@ function setRefreshLoading(loading) {
 
 
 // Fetch maintenance requests from backend
-async function loadRequests() {
+async function loadRequests(manualRefresh = false) {
     const tableBody = document.getElementById("requestTableBody");
     const tableMessage = document.getElementById("tableMessage");
 
     tableBody.innerHTML = `
         <tr>
-            <td colspan="5" class="text-center py-4 text-muted">
-                <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+            <td colspan="5" class="text-center py-5 text-muted">
+                <span class="spinner-border spinner-border-sm me-2 text-primary" role="status" aria-hidden="true"></span>
                 Loading maintenance requests...
             </td>
         </tr>`;
@@ -182,15 +300,26 @@ async function loadRequests() {
 
         allRequests = data;
         updateDashboard();
+        updateCharts();
         filterRequests();
+        updateSyncTimestamp();
+
+        if (manualRefresh) {
+            showToast("Data Refreshed", `Loaded ${allRequests.length} maintenance request${allRequests.length === 1 ? "" : "s"}.`, "info");
+        }
     } catch (error) {
         console.error("Loading error:", error);
 
         tableBody.innerHTML = `
             <tr>
-                <td colspan="5" class="text-danger text-center py-4">
-                    <i class="bi bi-exclamation-triangle me-1"></i>
-                    ${escapeHTML(error.message || "Unable to load maintenance requests.")}
+                <td colspan="5">
+                    <div class="table-state-box">
+                        <div class="table-state-icon error">
+                            <i class="bi bi-exclamation-triangle-fill"></i>
+                        </div>
+                        <p class="fw-semibold text-danger mb-1">Unable to load maintenance requests</p>
+                        <p class="text-muted small mb-0">${escapeHTML(error.message || "Check that the Flask backend and MySQL database are running.")}</p>
+                    </div>
                 </td>
             </tr>`;
 
@@ -203,29 +332,244 @@ async function loadRequests() {
 }
 
 
-// Update dashboard statistics from actual database records
-function updateDashboard() {
-    const totalEl = document.getElementById("totalCount");
-    const openEl = document.getElementById("openCount");
-    const progressEl = document.getElementById("progressCount");
-    const resolvedEl = document.getElementById("resolvedCount");
+function updateSyncTimestamp() {
+    const label = document.getElementById("lastUpdatedLabel");
+    if (!label) {
+        return;
+    }
 
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    label.textContent = `Synced ${timeStr}`;
+}
+
+
+// Update dashboard KPI statistics from actual database records
+function updateDashboard() {
+    const total = allRequests.length;
     const openCount = allRequests.filter((r) => r.status === "open").length;
     const progressCount = allRequests.filter((r) => r.status === "in_progress").length;
     const resolvedCount = allRequests.filter((r) => r.status === "resolved").length;
 
-    if (totalEl) {
-        totalEl.textContent = allRequests.length;
+    const toPct = (count) => (total === 0 ? 0 : Math.round((count / total) * 100));
+
+    setText("totalCount", total);
+    setText("openCount", openCount);
+    setText("progressCount", progressCount);
+    setText("resolvedCount", resolvedCount);
+    setText("sidebarRequestBadge", total);
+
+    setText("totalShare", total === 1 ? "1 active ticket logged" : `${total} logged tickets`);
+    setText("openShare", `${toPct(openCount)}% awaiting triage`);
+    setText("progressShare", `${toPct(progressCount)}% actively in repair`);
+    setText("resolvedShare", `${toPct(resolvedCount)}% resolution rate`);
+    setText("chartResolutionRate", `${toPct(resolvedCount)}%`);
+}
+
+
+function setText(id, value) {
+    const el = document.getElementById(id);
+    if (el) {
+        el.textContent = value;
     }
-    if (openEl) {
-        openEl.textContent = openCount;
+}
+
+
+// Update Chart.js analytics visualizations from actual database records
+function updateCharts() {
+    if (typeof Chart === "undefined") {
+        return;
     }
-    if (progressEl) {
-        progressEl.textContent = progressCount;
+
+    renderStatusChart();
+    renderLocationChart();
+}
+
+
+function renderStatusChart() {
+    const canvas = document.getElementById("statusChart");
+    const emptyEl = document.getElementById("statusChartEmpty");
+    const legendEl = document.getElementById("statusChartLegend");
+    const centerLabel = document.querySelector(".doughnut-center-label");
+
+    if (!canvas) {
+        return;
     }
-    if (resolvedEl) {
-        resolvedEl.textContent = resolvedCount;
+
+    const total = allRequests.length;
+    const counts = {
+        open: allRequests.filter((r) => r.status === "open").length,
+        in_progress: allRequests.filter((r) => r.status === "in_progress").length,
+        resolved: allRequests.filter((r) => r.status === "resolved").length,
+    };
+
+    if (emptyEl) {
+        emptyEl.classList.toggle("d-none", total > 0);
     }
+    if (centerLabel) {
+        centerLabel.classList.toggle("d-none", total === 0);
+    }
+    canvas.classList.toggle("d-none", total === 0);
+
+    if (legendEl) {
+        legendEl.innerHTML = Object.entries(STATUS_CONFIG)
+            .map(([key, cfg]) => `
+                <span class="legend-item">
+                    <span class="legend-swatch" style="background-color: ${cfg.color};"></span>
+                    <span>${cfg.label}: <strong>${counts[key]}</strong></span>
+                </span>
+            `)
+            .join("");
+    }
+
+    if (total === 0) {
+        if (statusChartInstance) {
+            statusChartInstance.destroy();
+            statusChartInstance = null;
+        }
+        return;
+    }
+
+    const values = [counts.open, counts.in_progress, counts.resolved];
+    const colors = [
+        STATUS_CONFIG.open.color,
+        STATUS_CONFIG.in_progress.color,
+        STATUS_CONFIG.resolved.color,
+    ];
+
+    if (statusChartInstance) {
+        statusChartInstance.data.datasets[0].data = values;
+        statusChartInstance.update();
+        return;
+    }
+
+    statusChartInstance = new Chart(canvas, {
+        type: "doughnut",
+        data: {
+            labels: ["Open", "In Progress", "Resolved"],
+            datasets: [
+                {
+                    data: values,
+                    backgroundColor: colors,
+                    borderWidth: 3,
+                    borderColor: "#ffffff",
+                    hoverOffset: 5,
+                },
+            ],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: "72%",
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: "#0f172a",
+                    padding: 10,
+                    cornerRadius: 8,
+                },
+            },
+        },
+    });
+}
+
+
+function renderLocationChart() {
+    const canvas = document.getElementById("locationChart");
+    const emptyEl = document.getElementById("locationChartEmpty");
+    if (!canvas) {
+        return;
+    }
+
+    const total = allRequests.length;
+    if (emptyEl) {
+        emptyEl.classList.toggle("d-none", total > 0);
+    }
+    canvas.classList.toggle("d-none", total === 0);
+
+    if (total === 0) {
+        if (locationChartInstance) {
+            locationChartInstance.destroy();
+            locationChartInstance = null;
+        }
+        return;
+    }
+
+    const countsByLocation = new Map();
+    allRequests.forEach((req) => {
+        const loc = String(req.location || "Unspecified").trim() || "Unspecified";
+        countsByLocation.set(loc, (countsByLocation.get(loc) || 0) + 1);
+    });
+
+    const sorted = Array.from(countsByLocation.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6);
+
+    const labels = sorted.map(([loc]) => (loc.length > 20 ? `${loc.slice(0, 18)}...` : loc));
+    const fullLabels = sorted.map(([loc]) => loc);
+    const values = sorted.map(([, count]) => count);
+
+    if (locationChartInstance) {
+        locationChartInstance.data.labels = labels;
+        locationChartInstance.data.datasets[0].data = values;
+        locationChartInstance.options.plugins.tooltip.callbacks.title = (items) =>
+            fullLabels[items[0].dataIndex] || items[0].label;
+        locationChartInstance.update();
+        return;
+    }
+
+    locationChartInstance = new Chart(canvas, {
+        type: "bar",
+        data: {
+            labels,
+            datasets: [
+                {
+                    label: "Requests",
+                    data: values,
+                    backgroundColor: "rgba(37, 99, 235, 0.85)",
+                    hoverBackgroundColor: "#1d4ed8",
+                    borderRadius: 8,
+                    maxBarThickness: 42,
+                },
+            ],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: "#0f172a",
+                    padding: 10,
+                    cornerRadius: 8,
+                    callbacks: {
+                        title: (items) => fullLabels[items[0].dataIndex] || items[0].label,
+                    },
+                },
+            },
+            scales: {
+                x: {
+                    grid: { display: false },
+                    ticks: {
+                        color: "#475569",
+                        font: { size: 11, weight: "600" },
+                    },
+                },
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        precision: 0,
+                        stepSize: 1,
+                        color: "#64748b",
+                        font: { size: 11 },
+                    },
+                    grid: {
+                        color: "#f1f5f9",
+                    },
+                },
+            },
+        },
+    });
 }
 
 
@@ -235,16 +579,24 @@ function displayRequests(requests) {
     const tableMessage = document.getElementById("tableMessage");
 
     if (requests.length === 0) {
-        const emptyText =
-            allRequests.length === 0
-                ? "No maintenance requests found. Submit a new request above to get started."
-                : "No maintenance requests match your current search or status filter.";
+        const isUnfilteredEmpty = allRequests.length === 0;
+        const emptyTitle = isUnfilteredEmpty
+            ? "No maintenance requests yet"
+            : "No matching requests found";
+        const emptySubtitle = isUnfilteredEmpty
+            ? "Use the Create Maintenance Request form above to log your first campus issue."
+            : "Try clearing your search query or switching the status filter.";
 
         tableBody.innerHTML = `
             <tr>
-                <td colspan="5" class="text-center py-4 text-muted">
-                    <i class="bi bi-inbox me-1"></i>
-                    ${escapeHTML(emptyText)}
+                <td colspan="5">
+                    <div class="table-state-box">
+                        <div class="table-state-icon">
+                            <i class="bi bi-inbox"></i>
+                        </div>
+                        <p class="fw-semibold text-dark mb-1">${escapeHTML(emptyTitle)}</p>
+                        <p class="text-muted small mb-0">${escapeHTML(emptySubtitle)}</p>
+                    </div>
                 </td>
             </tr>`;
 
@@ -256,21 +608,27 @@ function displayRequests(requests) {
 
     tableBody.innerHTML = requests
         .map((req) => {
-            const safeStatus = Object.prototype.hasOwnProperty.call(STATUS_LABELS, req.status)
+            const safeStatus = Object.prototype.hasOwnProperty.call(STATUS_CONFIG, req.status)
                 ? req.status
                 : "open";
-            const statusLabel = STATUS_LABELS[safeStatus];
+            const statusMeta = STATUS_CONFIG[safeStatus];
 
             return `
                 <tr>
                     <td>
                         <span class="request-id-pill">#${escapeHTML(req.request_id)}</span>
                     </td>
-                    <td class="fw-semibold">${escapeHTML(req.location)}</td>
-                    <td>${escapeHTML(req.description)}</td>
+                    <td>
+                        <span class="location-cell">
+                            <i class="bi bi-geo-alt-fill" aria-hidden="true"></i>
+                            <span>${escapeHTML(req.location)}</span>
+                        </span>
+                    </td>
+                    <td class="description-cell">${escapeHTML(req.description)}</td>
                     <td>
                         <span class="status-badge status-${escapeHTML(safeStatus)}">
-                            ${escapeHTML(statusLabel)}
+                            <i class="bi ${escapeHTML(statusMeta.icon)}" aria-hidden="true"></i>
+                            <span>${escapeHTML(statusMeta.label)}</span>
                         </span>
                     </td>
                     <td>
@@ -312,7 +670,7 @@ function escapeHTML(value) {
 }
 
 
-// Show alert banner inside a target container
+// Show inline alert banner inside a target container
 function showAlertMessage(elementId, text, type, spacingClass = "mt-3 mb-0") {
     const container = document.getElementById(elementId);
     if (!container) {
@@ -322,18 +680,73 @@ function showAlertMessage(elementId, text, type, spacingClass = "mt-3 mb-0") {
     const alertClass = type === "success" ? "alert-success" : "alert-danger";
     const iconClass = type === "success" ? "bi-check-circle-fill" : "bi-exclamation-circle-fill";
 
-    container.className = `alert ${alertClass} d-flex align-items-center gap-2 py-2 px-3 ${spacingClass}`;
-    container.innerHTML = `<i class="bi ${iconClass}"></i><span>${escapeHTML(text)}</span>`;
+    container.className = `alert ${alertClass} d-flex align-items-center justify-content-between gap-2 py-2 px-3 ${spacingClass}`;
+    container.innerHTML = `
+        <div class="d-flex align-items-center gap-2">
+            <i class="bi ${iconClass}"></i>
+            <span>${escapeHTML(text)}</span>
+        </div>
+        <button type="button" class="btn-close btn-sm" aria-label="Dismiss message"></button>
+    `;
+
+    const dismissBtn = container.querySelector(".btn-close");
+    if (dismissBtn) {
+        dismissBtn.addEventListener("click", () => clearAlertMessage(elementId, spacingClass));
+    }
 }
 
 
-function clearAlertMessage(elementId) {
+function clearAlertMessage(elementId, spacingClass = "mt-3") {
     const container = document.getElementById(elementId);
     if (!container) {
         return;
     }
-    container.className = "mt-3 d-none";
+    container.className = `${spacingClass} d-none`;
     container.textContent = "";
+}
+
+
+// Show floating SaaS toast confirmation
+function showToast(title, message, variant = "success") {
+    const container = document.getElementById("toastContainer");
+    if (!container) {
+        return;
+    }
+
+    const iconMap = {
+        success: "bi-check-circle-fill text-success",
+        danger: "bi-exclamation-octagon-fill text-danger",
+        info: "bi-info-circle-fill text-primary",
+    };
+    const iconClass = iconMap[variant] || iconMap.info;
+
+    const toastEl = document.createElement("div");
+    toastEl.className = "toast saas-toast";
+    toastEl.setAttribute("role", "status");
+    toastEl.setAttribute("aria-live", "polite");
+    toastEl.setAttribute("aria-atomic", "true");
+    toastEl.innerHTML = `
+        <div class="toast-header border-0 pb-1">
+            <i class="bi ${iconClass} me-2"></i>
+            <strong class="me-auto">${escapeHTML(title)}</strong>
+            <small class="text-muted">Just now</small>
+            <button type="button" class="btn-close" data-bs-dismiss="toast" aria-label="Close"></button>
+        </div>
+        <div class="toast-body pt-1 text-secondary small">
+            ${escapeHTML(message)}
+        </div>
+    `;
+
+    container.appendChild(toastEl);
+
+    if (typeof bootstrap !== "undefined" && bootstrap.Toast) {
+        const toast = new bootstrap.Toast(toastEl, { delay: 3600 });
+        toastEl.addEventListener("hidden.bs.toast", () => toastEl.remove());
+        toast.show();
+    } else {
+        toastEl.classList.add("show");
+        setTimeout(() => toastEl.remove(), 3600);
+    }
 }
 
 
@@ -353,7 +766,7 @@ async function submitRequest(event) {
     const description = (descriptionInput?.value || "").trim();
 
     if (!location || !description) {
-        showAlertMessage("formMessage", "Please enter both location and issue description.", "danger");
+        showAlertMessage("formMessage", "Please enter both campus location and issue description.", "danger");
         return;
     }
 
@@ -368,8 +781,13 @@ async function submitRequest(event) {
     }
 
     isSubmitting = true;
+    const originalBtnHtml = submitBtn ? submitBtn.innerHTML : "";
     if (submitBtn) {
         submitBtn.disabled = true;
+        submitBtn.innerHTML = `
+            <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+            <span>Submitting...</span>
+        `;
     }
 
     try {
@@ -388,20 +806,28 @@ async function submitRequest(event) {
             throw new Error(result.error || "Submission failed.");
         }
 
-        document.getElementById("requestForm").reset();
-        showAlertMessage(
-            "formMessage",
-            `Request #${result.request_id} submitted successfully!`,
-            "success"
-        );
+        if (locationInput) {
+            locationInput.value = "";
+        }
+        if (descriptionInput) {
+            descriptionInput.value = "";
+        }
+        updateAllCharCounters();
+
+        const successMsg = `Request #${result.request_id} for "${location}" has been logged.`;
+        showAlertMessage("formMessage", successMsg, "success");
+        showToast("Request Submitted", successMsg, "success");
 
         await loadRequests();
     } catch (error) {
-        showAlertMessage("formMessage", error.message || "Unable to submit request.", "danger");
+        const errMsg = error.message || "Unable to submit request.";
+        showAlertMessage("formMessage", errMsg, "danger");
+        showToast("Submission Failed", errMsg, "danger");
     } finally {
         isSubmitting = false;
         if (submitBtn) {
             submitBtn.disabled = false;
+            submitBtn.innerHTML = originalBtnHtml;
         }
     }
 }
@@ -429,22 +855,17 @@ async function updateStatus(id, status, selectElement) {
             throw new Error(result.error || "Status update failed.");
         }
 
-        const label = STATUS_LABELS[status] || status;
-        showAlertMessage(
-            "statusFeedback",
-            `Request #${id} status updated to ${label}.`,
-            "success",
-            "mt-0 mb-3"
-        );
+        const label = STATUS_CONFIG[status]?.label || status;
+        const msg = `Request #${id} status updated to ${label}.`;
+
+        showAlertMessage("statusFeedback", msg, "success", "mt-0 mb-3");
+        showToast("Status Updated", msg, "success");
 
         await loadRequests();
     } catch (error) {
-        showAlertMessage(
-            "statusFeedback",
-            error.message || "Unable to update request status.",
-            "danger",
-            "mt-0 mb-3"
-        );
+        const errMsg = error.message || "Unable to update request status.";
+        showAlertMessage("statusFeedback", errMsg, "danger", "mt-0 mb-3");
+        showToast("Update Failed", errMsg, "danger");
         await loadRequests();
     }
 }
