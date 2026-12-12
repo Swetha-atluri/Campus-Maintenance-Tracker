@@ -20,9 +20,8 @@ A full-stack campus maintenance management web application built with **Python (
 12. [Environment Configuration](#environment-configuration)
 13. [Database Configuration](#database-configuration)
 14. [How to Run the Application](#how-to-run-the-application)
-15. [Screenshots](#screenshots)
-16. [Future Enhancements](#future-enhancements)
-17. [Author Information](#author-information)
+15. [Future Enhancements](#future-enhancements)
+16. [Author Information](#author-information)
 
 ---
 
