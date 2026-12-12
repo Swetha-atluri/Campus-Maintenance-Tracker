@@ -1,3 +1,4 @@
+import os
 
 from flask import Flask, jsonify, render_template, request
 
@@ -17,6 +18,12 @@ app.register_blueprint(request_bp, url_prefix="/api")
 def home():
     """Render the CampusCare maintenance dashboard."""
     return render_template("index.html")
+
+
+@app.route("/health")
+def health():
+    """Health check endpoint for production hosting platforms."""
+    return jsonify({"status": "ok"}), 200
 
 
 @app.errorhandler(404)
@@ -44,4 +51,6 @@ def handle_internal_error(error):
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    debug_mode = os.getenv("FLASK_DEBUG", "false").lower() == "true"
+    port = int(os.getenv("PORT", "5000"))
+    app.run(host="0.0.0.0", port=port, debug=debug_mode)

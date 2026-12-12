@@ -1,11 +1,21 @@
-
 from flask import Blueprint, jsonify, request
-import mysql.connector
 
 try:
-    from db import get_db_connection
+    from db import (
+        DB_ERRORS,
+        get_db_connection,
+        get_dict_cursor,
+        insert_maintenance_request,
+        is_connection_open,
+    )
 except ImportError:
-    from Backend.db import get_db_connection
+    from Backend.db import (
+        DB_ERRORS,
+        get_db_connection,
+        get_dict_cursor,
+        insert_maintenance_request,
+        is_connection_open,
+    )
 
 request_bp = Blueprint("requests", __name__)
 
@@ -16,14 +26,14 @@ def _close_db(cursor, connection):
     """Safely close database cursor and connection."""
     if cursor is not None:
         cursor.close()
-    if connection is not None and connection.is_connected():
+    if is_connection_open(connection):
         connection.close()
 
 
 # 1. CREATE MAINTENANCE REQUEST (POST)
 @request_bp.route("/requests", methods=["POST"])
 def create_request():
-    """Validate input and create a new maintenance request in MySQL."""
+    """Validate input and create a new maintenance request."""
     data = request.get_json(silent=True)
 
     if not isinstance(data, dict):
@@ -54,16 +64,8 @@ def create_request():
         connection = get_db_connection()
         cursor = connection.cursor()
 
-        cursor.execute(
-            """
-            INSERT INTO maintenance_requests (location, description)
-            VALUES (%s, %s)
-            """,
-            (location, description),
-        )
-
+        request_id = insert_maintenance_request(cursor, location, description)
         connection.commit()
-        request_id = cursor.lastrowid
 
         return jsonify({
             "message": "Request created successfully",
@@ -76,8 +78,8 @@ def create_request():
             },
         }), 201
 
-    except mysql.connector.Error:
-        if connection is not None and connection.is_connected():
+    except DB_ERRORS:
+        if is_connection_open(connection):
             connection.rollback()
         return jsonify({"error": "Failed to save maintenance request to database"}), 500
 
@@ -101,7 +103,7 @@ def get_requests():
 
     try:
         connection = get_db_connection()
-        cursor = connection.cursor(dictionary=True)
+        cursor = get_dict_cursor(connection)
 
         if status:
             cursor.execute(
@@ -122,10 +124,10 @@ def get_requests():
                 """
             )
 
-        requests = cursor.fetchall()
-        return jsonify(requests), 200
+        rows = [dict(row) for row in cursor.fetchall()]
+        return jsonify(rows), 200
 
-    except mysql.connector.Error:
+    except DB_ERRORS:
         return jsonify({"error": "Failed to fetch maintenance requests from database"}), 500
 
     finally:
@@ -184,8 +186,8 @@ def update_status(request_id):
             "status": status,
         }), 200
 
-    except mysql.connector.Error:
-        if connection is not None and connection.is_connected():
+    except DB_ERRORS:
+        if is_connection_open(connection):
             connection.rollback()
         return jsonify({"error": "Failed to update request status in database"}), 500
 
